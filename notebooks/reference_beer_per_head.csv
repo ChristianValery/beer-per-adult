@@ -1,0 +1,26 @@
+iso3,year,beer_litres_per_head,adult_share,beer_source
+DEU,1961,101.6,0.7829,Deutscher Brauer-Bund
+DEU,1965,122.1,0.7720,Deutscher Brauer-Bund
+DEU,1970,141.1,0.7684,Deutscher Brauer-Bund
+DEU,1975,147.8,0.7852,Deutscher Brauer-Bund
+DEU,1980,145.9,0.8154,Deutscher Brauer-Bund
+DEU,1985,145.8,0.8399,Deutscher Brauer-Bund
+DEU,1988,143.0,0.8433,Deutscher Brauer-Bund
+DEU,1989,142.7,0.8414,Deutscher Brauer-Bund
+DEU,1990,142.7,0.8391,Deutscher Brauer-Bund
+DEU,1991,141.9,0.8374,Deutscher Brauer-Bund
+DEU,1992,142.0,0.8368,Deutscher Brauer-Bund
+DEU,1993,135.9,0.8366,Deutscher Brauer-Bund
+DEU,1995,135.9,0.8375,Deutscher Brauer-Bund
+DEU,1999,127.6,0.8423,Deutscher Brauer-Bund
+CZE,1989,151.0,0.7797,Czech Statistical Office
+CZE,1991,146.9,0.7914,Czech Statistical Office
+CZE,1992,163.3,0.7969,Czech Statistical Office
+CZE,1993,153.6,0.8023,Czech Statistical Office
+CZE,1995,156.9,0.8133,Czech Statistical Office
+CZE,1999,159.8,0.8312,Czech Statistical Office
+CZE,2005,163.5,0.8529,Czech Statistical Office
+CZE,2010,144.4,0.8560,Czech Statistical Office
+CZE,2015,146.6,0.8473,Czech Statistical Office
+CZE,2020,139.9,0.8400,Czech Statistical Office
+CZE,2022,142.9,0.8405,Czech Statistical Office
