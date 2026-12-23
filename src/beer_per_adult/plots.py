@@ -1,4 +1,9 @@
-"""Figures. Every figure states its unit and its source."""
+"""Figures. Every figure states its unit and its source.
+
+Usage, to save the figure of the README: python -m beer_per_adult.plots
+"""
+
+from pathlib import Path
 
 import matplotlib.pyplot as plt
 import pandas as pd
@@ -12,11 +17,15 @@ from beer_per_adult.analysis import (
     compare_breaks,
     country_series,
     fitted_trend,
+    level_table,
     moving_average,
     periods_for,
     select_model,
 )
+from beer_per_adult.clean import MAIN_COUNTRIES, clean, load_raw, load_sources
 from beer_per_adult.style import COUNTRY_COLORS, SECONDARY, SOURCE, UNIT
+
+README_FIGURE = Path(__file__).resolve().parents[2] / "docs" / "levels.png"
 
 INK, GRID, AXIS = "#191919", "#e7e7e7", "#c2c2c2"
 
@@ -303,3 +312,17 @@ def plot_indices(indices: dict[str, pd.DataFrame]) -> Figure:
     axes[0].set_ylabel("Index of litres of pure alcohol per adult", fontsize=9, color=SECONDARY)
     add_source(fig)
     return fig
+
+
+def main() -> None:
+    """Save the figure of the README."""
+    data = clean(load_raw(), load_sources())
+    levels = level_table(data, list(MAIN_COUNTRIES))
+    README_FIGURE.parent.mkdir(exist_ok=True)
+    fig = plot_levels({"Recorded beer consumption per adult": levels})
+    fig.savefig(README_FIGURE, dpi=150)
+    print(f"Saved {README_FIGURE}")
+
+
+if __name__ == "__main__":
+    main()

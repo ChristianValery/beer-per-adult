@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,6 +7,8 @@ name = "beer-per-adult"
 version = "0.1.0"
 description = "Recorded beer consumption per adult since the 1960s (WHO data)."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = ["matplotlib>=3.8", "pandas>=2.0", "statsmodels>=0.14"]
 
