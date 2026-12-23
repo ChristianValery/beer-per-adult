@@ -6,7 +6,7 @@ from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
-from matplotlib.ticker import PercentFormatter
+from matplotlib.ticker import FixedLocator, NullLocator, PercentFormatter, ScalarFormatter
 
 from beer_per_adult.analysis import (
     compare_breaks,
@@ -224,5 +224,97 @@ def plot_trends(data: pd.DataFrame, countries: list[str], share_y: bool = False)
         fontsize=9,
     )
     fig.supylabel(UNIT, fontsize=9, color=SECONDARY)
+    add_source(fig)
+    return fig
+
+
+SOURCE_BREAK = 1999.5
+
+
+def draw_line(
+    ax: Axes, series: pd.Series, color: str, label: str = "", linestyle: str = "-"
+) -> None:
+    """Draw a series interrupted between 1999 and 2000, with its name at the right end."""
+    for part in (series.loc[:1999], series.loc[2000:]):
+        ax.plot(part.index, part, color=color, linewidth=2, linestyle=linestyle)
+    last = series.dropna()
+    ax.annotate(
+        label,
+        (last.index[-1], last.iloc[-1]),
+        xytext=(6, 0),
+        textcoords="offset points",
+        va="center",
+        fontsize=9,
+        color=INK,
+    )
+
+
+def comparison_axes(titles: list[str], share_y: bool = False) -> tuple[Figure, list[Axes]]:
+    """Create side-by-side panels that mark the change of source of 2000."""
+    fig, axes = plt.subplots(
+        1, len(titles), figsize=(12, 4.8), sharey=share_y, squeeze=False, layout="constrained"
+    )
+    for ax, title in zip(axes.flat, titles, strict=True):
+        style_axes(ax)
+        ax.axvline(SOURCE_BREAK, color=SECONDARY, linestyle=":", linewidth=1.2)
+        ax.set_title(title, loc="left", fontsize=11, color=INK)
+    add_source(fig, f"{SOURCE} Dotted line: change of source.")
+    return fig, list(axes.flat)
+
+
+def plot_levels(groups: dict[str, pd.DataFrame]) -> Figure:
+    """Draw the levels of each group of countries on a common scale."""
+    fig, axes = comparison_axes(list(groups), share_y=True)
+    for ax, levels in zip(axes, groups.values(), strict=True):
+        for country in levels:
+            draw_line(ax, levels[country], COUNTRY_COLORS[country], country)
+    axes[0].set_ylim(bottom=0)
+    axes[0].set_ylabel(UNIT, fontsize=9, color=SECONDARY)
+    return fig
+
+
+def plot_ratios(levels: pd.DataFrame, reference: str) -> Figure:
+    """Draw the ratio of each country to ``reference``, on a logarithmic scale."""
+    others = [country for country in levels if country != reference]
+    fig, (ax,) = comparison_axes([f"Recorded beer consumption relative to {reference}"])
+    for country in others:
+        ratio = levels[country] / levels[reference]
+        draw_line(ax, ratio, COUNTRY_COLORS[country], f"{country} / {reference}")
+    ax.set_yscale("log")
+    ax.yaxis.set_major_locator(FixedLocator([1, 2, 5, 10, 20]))
+    ax.yaxis.set_minor_locator(NullLocator())
+    ax.yaxis.set_major_formatter(ScalarFormatter())
+    ax.set_ylim(1, 25)
+    ax.set_ylabel("Ratio (logarithmic scale; 1 = same level)", fontsize=9, color=SECONDARY)
+    return fig
+
+
+def plot_dispersion(dispersions: dict[str, pd.Series], gap: pd.Series) -> Figure:
+    """Draw relative dispersion for several groups, and the absolute gap of the main one."""
+    titles = ["Relative dispersion", "Gap between highest and lowest main country"]
+    fig, (left, right) = comparison_axes(titles)
+    for (label, series), linestyle in zip(dispersions.items(), ("-", "--"), strict=True):
+        draw_line(left, series, INK, label, linestyle)
+    draw_line(right, gap, INK)
+    left.set_xlim(right=2040)  # room for the labels
+    left.set_xticks(range(1970, 2021, 10))
+    left.set_ylabel("Standard deviation of logs", fontsize=9, color=SECONDARY)
+    right.set_ylabel(UNIT, fontsize=9, color=SECONDARY)
+    for ax in (left, right):
+        ax.set_ylim(bottom=0)
+    return fig
+
+
+def plot_indices(indices: dict[str, pd.DataFrame]) -> Figure:
+    """Draw one panel per base period; each panel stays within one source period."""
+    fig, axes = plt.subplots(1, len(indices), figsize=(12, 4.8), layout="constrained")
+    for ax, (title, table) in zip(axes, indices.items(), strict=True):
+        style_axes(ax)
+        ax.set_title(title, loc="left", fontsize=11, color=INK)
+        ax.axhline(100, color=AXIS, linewidth=1)
+        for country in table:
+            draw_line(ax, table[country], COUNTRY_COLORS[country], country)
+        ax.set_ylim(bottom=0)
+    axes[0].set_ylabel("Index of litres of pure alcohol per adult", fontsize=9, color=SECONDARY)
     add_source(fig)
     return fig

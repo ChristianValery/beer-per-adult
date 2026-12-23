@@ -9,6 +9,7 @@ import statsmodels.api as sm
 from scipy.linalg import toeplitz
 
 from beer_per_adult.clean import (
+    REFERENCE_YEAR,
     add_missing_years,
     flag_jumps,
     flag_source_changes,
@@ -365,3 +366,64 @@ def phase_table(
             phases.insert(2, "start_range", ranges)
             tables.append(phases.assign(rho=model.rho))
     return pd.concat(tables, ignore_index=True)
+
+
+def level_table(
+    data: pd.DataFrame, countries: list[str], column: str = "litres_pure_alcohol"
+) -> pd.DataFrame:
+    """Return yearly values with one column per country, in the given order."""
+    rows = data[data["country"].isin(countries)]
+    return rows.pivot(index="year", columns="country", values=column)[countries]
+
+
+def ratio_decomposition(ratio: pd.Series, break_year: int = REFERENCE_YEAR) -> pd.Series:
+    """Split the log change of a ratio into before, across and after the change of source.
+
+    Logs make the three parts add up. The share is that of the jump in the total change.
+    """
+    log = np.log(ratio.dropna())
+    parts = {
+        "before": log[break_year - 1] - log.iloc[0],
+        "jump": log[break_year] - log[break_year - 1],
+        "after": log.iloc[-1] - log[break_year],
+    }
+    total = log.iloc[-1] - log.iloc[0]
+    return pd.Series({**parts, "total": total, "jump_share": parts["jump"] / total})
+
+
+def ratio_trend(ratio: pd.Series, since: int = REFERENCE_YEAR) -> pd.Series:
+    """Return the yearly rate of a ratio since a given year, with AR(1) errors."""
+    recent = ratio.loc[since:].dropna()
+    _, phases = fitted_trend(recent, fit_breaks(recent, 0))
+    return phases.loc[0, ["yearly_rate", "rate_low", "rate_high"]].astype(float)
+
+
+def log_dispersion(levels: pd.DataFrame) -> pd.Series:
+    """Return the standard deviation of the logs, for years where every country has data."""
+    return np.log(levels.dropna()).std(axis=1)
+
+
+def absolute_gap(levels: pd.DataFrame) -> pd.Series:
+    """Return the gap between the highest and the lowest country, in litres."""
+    complete = levels.dropna()
+    return complete.max(axis=1) - complete.min(axis=1)
+
+
+def period_change(values: pd.Series, start: slice, end: slice) -> pd.Series:
+    """Compare the means of two periods, so that no single year decides the result."""
+    first, last = values.loc[start].mean(), values.loc[end].mean()
+    return pd.Series({"start": first, "end": last, "change": last / first - 1})
+
+
+def leave_one_out(levels: pd.DataFrame, start: slice, end: slice) -> pd.DataFrame:
+    """Return the change in dispersion with all countries, then without each of them."""
+    subsets = {"none": levels} | {name: levels.drop(columns=name) for name in levels}
+    rows = {
+        name: period_change(log_dispersion(subset), start, end) for name, subset in subsets.items()
+    }
+    return pd.DataFrame(rows).T.rename_axis("country_removed")
+
+
+def base_index(levels: pd.DataFrame, first_year: int, last_year: int) -> pd.DataFrame:
+    """Return the levels as an index, 100 being the mean from ``first_year`` to ``last_year``."""
+    return 100 * levels / levels.loc[first_year:last_year].mean()
