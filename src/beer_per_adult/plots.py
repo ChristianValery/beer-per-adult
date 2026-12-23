@@ -5,7 +5,17 @@ import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
+from matplotlib.patches import Patch
 from matplotlib.ticker import PercentFormatter
+
+from beer_per_adult.analysis import (
+    compare_breaks,
+    country_series,
+    fitted_trend,
+    moving_average,
+    periods_for,
+    select_model,
+)
 
 INK, SECONDARY, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
 
@@ -148,4 +158,71 @@ def plot_implied_content(implied: pd.DataFrame, source: str) -> Figure:
         color=INK,
     )
     add_source(fig, source)
+    return fig
+
+
+def draw_trend_panel(ax: Axes, data: pd.DataFrame, country: str) -> None:
+    """Draw yearly values, moving average and fitted trend, separately for each period."""
+    style_axes(ax)
+    color = COUNTRY_COLORS[country]
+    series = data[data["country"] == country]
+    for year in series.loc[series["is_source_change"], "year"]:
+        ax.axvline(year - 0.5, color=SECONDARY, linestyle=":", linewidth=1.2)
+    ax.plot(
+        series["year"], series["litres_pure_alcohol"], "o", color=color, markersize=4, alpha=0.6
+    )
+    ax.plot(series["year"], moving_average(series), color=color, linewidth=2)
+    for period in periods_for(country):
+        litres = country_series(series, country, period)
+        model = select_model(compare_breaks(litres, period.max_breaks, period.steps))
+        trend, _ = fitted_trend(litres, model, period.steps)
+        ax.plot(trend.index, trend, color=INK, linewidth=1.2, linestyle="--")
+        for year, (low, high) in zip(model.breaks, model.break_ranges, strict=True):
+            ax.axvspan(low - 0.5, high + 0.5, color=GRID, zorder=0, linewidth=0)
+            ax.annotate(
+                str(year),
+                (year, 0.02),
+                xycoords=("data", "axes fraction"),
+                ha="center",
+                fontsize=9,
+                color=INK,
+            )
+    ax.set_ylim(0, series["litres_pure_alcohol"].max() * 1.08)
+
+
+def plot_trends(data: pd.DataFrame, countries: list[str], share_y: bool = False) -> Figure:
+    """Draw one trend panel per country."""
+    columns = min(len(countries), 2)
+    rows = -(-len(countries) // columns)
+    size = (10, 5) if len(countries) == 1 else (11, 3.6 * rows + 1)
+    fig, axes = plt.subplots(rows, columns, figsize=size, sharey=share_y, squeeze=False)
+    fig.subplots_adjust(
+        left=0.08, right=0.99, top=1 - 0.95 / size[1], bottom=0.65 / size[1], hspace=0.3
+    )
+    for ax, country in zip(axes.flat, countries, strict=True):
+        draw_trend_panel(ax, data, country)
+        if len(countries) > 1:
+            ax.set_title(country, loc="left", fontsize=11, color=INK)
+    line = COUNTRY_COLORS[countries[0]] if len(countries) == 1 else SECONDARY
+    handles = [
+        Line2D([], [], marker="o", linestyle="", color=line, markersize=4, label="Yearly value"),
+        Line2D([], [], color=line, linewidth=2, label="5-year moving average"),
+        Line2D([], [], color=INK, linewidth=1.2, linestyle="--", label="Fitted trend"),
+        Patch(color=GRID, label="Break and plausible dates"),
+        Line2D([], [], color=SECONDARY, linestyle=":", label="Change of source"),
+    ]
+    title = "Recorded beer consumption"
+    if len(countries) == 1:
+        title += f": {countries[0]}"
+    fig.suptitle(title, x=0.01, y=1 - 0.1 / size[1], ha="left", color=INK)
+    fig.legend(
+        handles=handles,
+        loc="upper left",
+        bbox_to_anchor=(0, 1 - 0.38 / size[1]),
+        ncols=5,
+        frameon=False,
+        fontsize=9,
+    )
+    fig.supylabel(UNIT, fontsize=9, color=SECONDARY)
+    add_source(fig)
     return fig

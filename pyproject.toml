@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Recorded beer consumption per adult since the 1960s (WHO data)."
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = ["matplotlib>=3.8", "pandas>=2.0"]
+dependencies = ["matplotlib>=3.8", "pandas>=2.0", "statsmodels>=0.14"]
 
 [project.optional-dependencies]
 dev = ["ipykernel>=6.0", "nbconvert>=7.0", "nbformat>=5.0", "pytest>=8.0", "ruff>=0.5"]
