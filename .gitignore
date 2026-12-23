@@ -221,3 +221,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Project data (downloaded or derived, never committed)
+data/raw/
+data/processed/
+
+# Private working notes (kept locally)
+CADRAGE.md
+CLAUDE.md
