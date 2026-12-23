@@ -16,24 +16,9 @@ from beer_per_adult.analysis import (
     periods_for,
     select_model,
 )
+from beer_per_adult.style import COUNTRY_COLORS, SECONDARY, SOURCE, UNIT
 
-INK, SECONDARY, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
-
-# One colour per country, the same in every figure. Grey: used only to study quality.
-COUNTRY_COLORS = {
-    "Cameroon": "#257de0",
-    "Germany": "#f47230",
-    "Belgium": "#00b894",
-    "Czechia": "#f2a600",
-    "France": "#ee7fac",
-    "Nigeria": "#008a17",
-    "Gabon": "#6a4ce2",
-    "Namibia": SECONDARY,
-    "South Africa": SECONDARY,
-}
-
-UNIT = "Litres of pure alcohol per adult (15+)"
-SOURCE = "Source: WHO, Global Health Observatory (2026), via Our World in Data."
+INK, GRID, AXIS = "#191919", "#e7e7e7", "#c2c2c2"
 
 
 def style_axes(ax: Axes) -> None:

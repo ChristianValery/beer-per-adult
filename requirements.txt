@@ -1,0 +1,2 @@
+# Read by the hosting service: links this package, so that updates to its code are used.
+-e .[app]
