@@ -172,10 +172,16 @@ def flag_source_changes(data: pd.DataFrame) -> pd.Series:
 
 
 def clean(
-    raw: pd.DataFrame, sources: pd.DataFrame, countries: tuple[str, ...] = COUNTRIES
+    raw: pd.DataFrame, sources: pd.DataFrame, countries: tuple[str, ...] | None = COUNTRIES
 ) -> pd.DataFrame:
-    """Return the tidy table for ``countries``, sorted by country and year."""
-    data = add_missing_years(select_countries(raw, countries))
+    """Return the tidy table for ``countries``, sorted by country and year.
+
+    ``None`` keeps every row with a country code: aggregates such as "World" have none.
+    """
+    selected = (
+        raw.dropna(subset=["iso3"]) if countries is None else select_countries(raw, countries)
+    )
+    data = add_missing_years(selected)
     data = data.merge(sources, how="left", on=["iso3", "year"], validate="m:1")
     data["litres_beer_equiv"] = data["litres_pure_alcohol"] / ALCOHOL_SHARE
     data["quality_flag"] = flag_quality(data)

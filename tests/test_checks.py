@@ -3,7 +3,7 @@
 import pandas as pd
 import pytest
 
-from beer_per_adult.checks import CONTROLS, compare
+from beer_per_adult.checks import CONTROLS, compare, countries_without_shape
 
 
 @pytest.fixture
@@ -45,3 +45,9 @@ def test_absent_country_fails_every_control(matching: pd.DataFrame) -> None:
     assert failures(matching[matching["country"] != "Cameroon"]) == {
         ("Cameroon", control) for control in CONTROLS.columns
     }
+
+
+def test_country_absent_from_the_map_is_reported() -> None:
+    raw = pd.DataFrame({"country": ["Aland", "Bland", "World"], "iso3": ["AAA", "BBB", None]})
+    shapes = {"features": [{"properties": {"iso3": "AAA"}}, {"properties": {"iso3": None}}]}
+    assert countries_without_shape(raw, shapes) == ["Bland"]

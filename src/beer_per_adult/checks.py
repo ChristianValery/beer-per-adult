@@ -1,11 +1,14 @@
 """Compare the raw data with the control values set in the project scope.
 
+Also check that every country of the data can be drawn on the map.
+
 Usage: python -m beer_per_adult.checks
 """
 
 import pandas as pd
 
 from beer_per_adult.clean import load_raw
+from beer_per_adult.shapes import load_shapes
 
 # Dataset version updated on 2026-05-22.
 CONTROLS = pd.DataFrame(
@@ -41,12 +44,24 @@ def compare(raw: pd.DataFrame) -> pd.DataFrame:
     return table.rename_axis(["country", "control"]).reset_index()
 
 
+def countries_without_shape(raw: pd.DataFrame, shapes: dict) -> list[str]:
+    """Return the countries of the data whose code has no outline on the map."""
+    codes = {shape["properties"]["iso3"] for shape in shapes["features"]}
+    coded = raw.dropna(subset=["iso3"])
+    return sorted(coded.loc[~coded["iso3"].isin(codes), "country"].unique())
+
+
 def main() -> None:
-    table = compare(load_raw())
+    raw = load_raw()
+    table = compare(raw)
     print(table.to_string(index=False, float_format=lambda value: f"{value:.7f}"))
     if not table["match"].all():
         raise SystemExit("Control values differ: stop and investigate.")
     print("All control values match.")
+    missing = countries_without_shape(raw, load_shapes())
+    if missing:
+        raise SystemExit(f"Countries absent from the map: {', '.join(missing)}")
+    print(f"All {raw['iso3'].nunique()} countries have an outline on the map.")
 
 
 if __name__ == "__main__":

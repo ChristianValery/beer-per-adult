@@ -176,3 +176,16 @@ def test_who_values_are_loaded(tmp_path: Path) -> None:
     }
     path.write_text(json.dumps({"value": [entry]}))
     assert load_who_values(path).iloc[0].to_list() == ["ZZA", 2000, 1.25, "2026-07-06"]
+
+
+def test_all_countries_are_kept_with_the_same_values(
+    raw: pd.DataFrame, sources: pd.DataFrame, cleaned: pd.DataFrame
+) -> None:
+    world = clean(raw, sources, countries=None)
+    # "Otherland" has no code in the sample, like an aggregate.
+    pd.testing.assert_frame_equal(world, cleaned)
+
+
+def test_country_with_only_zeros_is_flagged(sources: pd.DataFrame) -> None:
+    flags = clean(series(0, 0, 0), sources, countries=None)["quality_flag"]
+    assert flags.to_list() == ["suspect_zero"] * 3

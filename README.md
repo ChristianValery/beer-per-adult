@@ -81,7 +81,7 @@ python -m streamlit run app/streamlit_app.py
 ## Structure
 
 ```
-src/beer_per_adult/   download, cleaning, checks, analysis, figures
+src/beer_per_adult/   download, cleaning, checks, analysis, figures, country outlines
 notebooks/            the three studies, with their results
 app/                  Streamlit application
 tests/                offline tests, on fictitious data
@@ -93,6 +93,7 @@ data/                 created by the download, not included
 
 - **Code:** [MIT licence](LICENSE).
 - **Data:** not included and not covered by that licence. World Health Organization, Global Health Observatory (2026), with minor processing by [Our World in Data](https://ourworldindata.org/grapher/beer-consumption-per-person). They remain subject to the [WHO terms of use](https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions). The WHO does not endorse this project.
+- **Country outlines:** `world.geojson` is simplified from [Natural Earth](https://www.naturalearthdata.com/) 5.1.2 (public domain). Its borders are those of Natural Earth, not a position of this project.
 - **Unit:** litres of pure alcohol per adult aged 15 and over. Litres of beer are an equivalent at 5% alcohol, not the volume actually drunk.
 
 ## Résumé en français

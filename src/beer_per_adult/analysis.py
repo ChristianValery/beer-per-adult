@@ -10,10 +10,8 @@ from scipy.linalg import toeplitz
 
 from beer_per_adult.clean import (
     REFERENCE_YEAR,
-    add_missing_years,
+    clean,
     flag_jumps,
-    flag_source_changes,
-    yearly_log_change,
 )
 
 # Known changes of level that are not behaviour: in Germany, new territory and source
@@ -50,12 +48,8 @@ def jump_sensitivity(
 
 
 def all_countries(raw: pd.DataFrame, sources: pd.DataFrame) -> pd.DataFrame:
-    """Return yearly changes, jumps and sources for every country of the dataset."""
-    data = add_missing_years(raw).merge(sources, how="left", on=["iso3", "year"])
-    data["log_change"] = yearly_log_change(data)
-    data["is_jump"] = flag_jumps(data)
-    data["is_source_change"] = flag_source_changes(data)
-    return data
+    """Return the cleaned table for every country of the dataset."""
+    return clean(raw, sources, countries=None)
 
 
 def yearly_signals(world: pd.DataFrame) -> pd.DataFrame:
