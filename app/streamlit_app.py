@@ -3,15 +3,18 @@
 Run from the repository root: streamlit run app/streamlit_app.py
 """
 
+import pandas as pd
 import streamlit as st
 
-from beer_per_adult import app_support
-from beer_per_adult.clean import MAIN_COUNTRIES
-from beer_per_adult.style import SOURCE
+from beer_per_adult import app_support, world_map
+from beer_per_adult.clean import MAIN_COUNTRIES, REFERENCE_YEAR
+from beer_per_adult.shapes import load_shapes
+from beer_per_adult.style import SOURCE, UNIT
 
 REPOSITORY = "https://github.com/ChristianValery/beer-per-adult"
 DATA_PAGE = "https://ourworldindata.org/grapher/beer-consumption-per-person"
 ONE_DAY = 24 * 60 * 60
+LEVEL_VIEW, CHANGE_VIEW = "Level in one year", "Change since 2000"
 
 ABOUT = f"""
 ### What the data show
@@ -26,8 +29,8 @@ ABOUT = f"""
 ### What is measured
 
 *Recorded* consumption of beer per adult aged 15 and over, estimated from production, trade,
-sales and taxes. Most home-made drinks escape it, except where the source is the FAO (Cameroon,
-Gabon and Nigeria before 2000), whose figures may include some of them.
+sales and taxes. Most home-made drinks escape it, except where the source is the FAO (such as
+Cameroon, Gabon and Nigeria before 2000), whose figures may include some of them.
 
 *Litres of beer, 5% equivalent* are litres of pure alcohol divided by 0.05. They are a
 standardised unit, not the volume actually drunk: real beers are weaker or stronger.
@@ -52,17 +55,25 @@ def get_data() -> app_support.AppData:
     return app_support.load_app_data()
 
 
+@st.cache_data(ttl=ONE_DAY, show_spinner=False)
+def get_change() -> pd.DataFrame:
+    return world_map.change_map(get_data().table)
+
+
+@st.fragment
 def show_explorer(data: app_support.AppData) -> None:
     """Show the controls, the chart, its warnings and the key figures."""
     years = data.table["year"]
     left, right = st.columns(2)
     countries = left.multiselect(
-        "Countries", app_support.APP_COUNTRIES, default=list(MAIN_COUNTRIES)
+        f"Countries ({app_support.MAX_COUNTRIES} at most)",
+        app_support.country_options(data.table),
+        default=list(MAIN_COUNTRIES),
+        max_selections=app_support.MAX_COUNTRIES,
     )
     unit = right.radio("Unit", list(app_support.UNITS))
-    first, last = st.slider(
-        "Years", int(years.min()), int(years.max()), (int(years.min()), int(years.max()))
-    )
+    start, end = world_map.FIRST_YEAR, int(years.max())
+    first, last = st.slider("Years", start, end, (start, end))
 
     selection = app_support.select(data.table, countries, first, last)
     if selection.empty:
@@ -73,13 +84,46 @@ def show_explorer(data: app_support.AppData) -> None:
     st.altair_chart(app_support.build_chart(selection, unit))
     st.caption(f"{SOURCE} Data updated on {data.source_updated}.")
 
-    notes = app_support.reading_notes(countries, first, last, unit)
+    notes = app_support.reading_notes(selection, first, last, unit)
     if notes:
         st.warning("\n".join(f"- {note}" for note in notes))
 
     st.subheader("Key figures, by source")
     st.caption(f"{unit}. Values from different sources are not directly comparable.")
     st.table(app_support.source_summary(selection, app_support.UNITS[unit]).set_index("Country"))
+
+
+@st.fragment
+def show_map(data: app_support.AppData) -> None:
+    """Show the world in one year, or the change since 2000."""
+    view = st.radio("View", [LEVEL_VIEW, CHANGE_VIEW], horizontal=True)
+    if view == LEVEL_VIEW:
+        last = int(data.table["year"].max())
+        year = st.slider("Year", world_map.FIRST_YEAR, last, last)
+        rows, colors = world_map.level_map(data.table, year), world_map.LEVEL_COLORS
+        st.markdown(f"**{UNIT}, {year}**")
+    else:
+        year = None
+        rows, colors = get_change(), world_map.CHANGE_COLORS
+        st.markdown(f"**{UNIT}: mean of 2018-2022 minus mean of 2000-2004**")
+    classes = app_support.map_classes(rows, colors)
+    st.html(app_support.legend_html(classes))
+    st.vega_lite_chart(app_support.build_map(load_shapes(), rows, classes), width="stretch")
+    st.caption(
+        f"{SOURCE} Data updated on {data.source_updated}. Country outlines: Natural Earth; "
+        "they express no position on disputed borders. Small countries are hard to see here: "
+        "find them in the Explore tab."
+    )
+    if year is not None and year < REFERENCE_YEAR:
+        st.warning(
+            f"{len(rows)} countries have a value in {year}. Most countries change source between "
+            "1999 and 2000: do not read a difference with a later map as a change in behaviour."
+        )
+    if view == CHANGE_VIEW:
+        st.info(
+            "The change is in litres: from a very low level, a percentage would be huge. It is "
+            "not computed for countries whose source changes after 2000."
+        )
 
 
 def main() -> None:
@@ -99,9 +143,11 @@ def main() -> None:
             "The source has been updated since the analysis: figures here may differ slightly "
             "from those of the notebooks and of the About tab."
         )
-    explore, about = st.tabs(["Explore", "About"])
+    explore, world, about = st.tabs(["Explore", "Map", "About"])
     with explore:
         show_explorer(data)
+    with world:
+        show_map(data)
     with about:
         st.markdown(ABOUT)
 

@@ -1,16 +1,18 @@
 """Figures. Every figure states its unit and its source.
 
-Usage, to save the figure of the README: python -m beer_per_adult.plots
+Usage, to save the figures of the README: python -m beer_per_adult.plots
 """
 
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
-from matplotlib.patches import Patch
+from matplotlib.patches import Patch, PathPatch
+from matplotlib.path import Path as Outline
 from matplotlib.ticker import FixedLocator, NullLocator, PercentFormatter, ScalarFormatter
 
 from beer_per_adult.analysis import (
@@ -23,9 +25,11 @@ from beer_per_adult.analysis import (
     select_model,
 )
 from beer_per_adult.clean import MAIN_COUNTRIES, clean, load_raw, load_sources
+from beer_per_adult.shapes import load_shapes
 from beer_per_adult.style import COUNTRY_COLORS, SECONDARY, SOURCE, UNIT
+from beer_per_adult.world_map import CHANGE_COLORS, SPECIAL_COLORS, add_values, change_map
 
-README_FIGURE = Path(__file__).resolve().parents[2] / "docs" / "levels.png"
+DOCS = Path(__file__).resolve().parents[2] / "docs"
 
 INK, GRID, AXIS = "#191919", "#e7e7e7", "#c2c2c2"
 
@@ -314,14 +318,59 @@ def plot_indices(indices: dict[str, pd.DataFrame]) -> Figure:
     return fig
 
 
+def equal_earth(points: list[list[float]]) -> np.ndarray:
+    """Project longitudes and latitudes with Equal Earth, which respects areas.
+
+    Formula of Savric, Patterson and Jenny (2018), also used by the map of the application.
+    """
+    longitude, latitude = np.radians(np.array(points)).T
+    a1, a2, a3, a4 = 1.340264, -0.081106, 0.000893, 0.003796
+    t = np.arcsin(np.sqrt(3) / 2 * np.sin(latitude))
+    slope = a1 + 3 * a2 * t**2 + t**6 * (7 * a3 + 9 * a4 * t**2)
+    x = 2 * np.sqrt(3) * longitude * np.cos(t) / (3 * slope)
+    return np.column_stack([x, t * (a1 + a2 * t**2 + t**6 * (a3 + a4 * t**2))])
+
+
+def plot_change_map(changes: pd.DataFrame, shapes: dict) -> Figure:
+    """Draw the change since 2000 of every country, with the classes of the application."""
+    colors = CHANGE_COLORS | SPECIAL_COLORS
+    fig, ax = plt.subplots(figsize=(12, 6.6), layout="constrained")
+    for feature in add_values(shapes, changes):
+        for polygon in feature["geometry"]["coordinates"]:
+            outline = Outline.make_compound_path(
+                *(Outline(equal_earth(ring), closed=True) for ring in polygon)
+            )
+            color = colors[feature["Class"]]
+            ax.add_patch(PathPatch(outline, facecolor=color, edgecolor="white", linewidth=0.3))
+    ax.set_aspect("equal")
+    ax.autoscale_view()
+    ax.axis("off")
+    ax.set_title(
+        "Change in recorded beer consumption since 2000\n"
+        "Mean of 2018-2022 minus mean of 2000-2004, in litres of pure alcohol per adult (15+)",
+        loc="left",
+        fontsize=11,
+        color=INK,
+    )
+    handles = [Patch(facecolor=color, label=label) for label, color in colors.items()]
+    place = {"loc": "upper center", "bbox_to_anchor": (0.5, 0)}
+    ax.legend(handles=handles, ncols=5, frameon=False, fontsize=9, **place)
+    add_source(fig, f"{SOURCE} Country outlines: Natural Earth.")
+    return fig
+
+
 def main() -> None:
-    """Save the figure of the README."""
-    data = clean(load_raw(), load_sources())
-    levels = level_table(data, list(MAIN_COUNTRIES))
-    README_FIGURE.parent.mkdir(exist_ok=True)
-    fig = plot_levels({"Recorded beer consumption per adult": levels})
-    fig.savefig(README_FIGURE, dpi=150)
-    print(f"Saved {README_FIGURE}")
+    """Save the figures of the README."""
+    world = clean(load_raw(), load_sources(), countries=None)
+    levels = level_table(world, list(MAIN_COUNTRIES))
+    figures = {
+        "levels.png": plot_levels({"Recorded beer consumption per adult": levels}),
+        "change_map.png": plot_change_map(change_map(world), load_shapes()),
+    }
+    DOCS.mkdir(exist_ok=True)
+    for name, fig in figures.items():
+        fig.savefig(DOCS / name, dpi=150)
+        print(f"Saved {DOCS / name}")
 
 
 if __name__ == "__main__":

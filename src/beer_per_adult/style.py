@@ -15,6 +15,9 @@ COUNTRY_COLORS = {
     "South Africa": SECONDARY,
 }
 
+# For countries without a colour of their own, in the application.
+EXTRA_COLOR = "#333333"
+
 UNIT = "Litres of pure alcohol per adult (15+)"
 BEER_UNIT = "Litres of beer per adult (15+), 5% equivalent"
 SOURCE = "Source: WHO, Global Health Observatory (2026), via Our World in Data."

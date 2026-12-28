@@ -13,16 +13,21 @@ How has recorded beer consumption per adult changed since the 1960s in Cameroon,
 1. **Germany and Belgium have been declining for about fifty years.** Since their peaks of the 1970s, recorded consumption has fallen by 49% in Germany and 58% in Belgium. These figures cross changes of source, but the decline also appears within each period.
 2. **Cameroon has no single trend.** Consumption rose until 1985, then fell until the end of the 1990s. No change of trend is established since 2000.
 3. **Levels have moved closer since 2000, but Cameroon is not catching up.** Recorded consumption per adult in Germany was 3.3 times that of Cameroon in 2000 and 2.0 times in 2022, because it declined in Germany. Most of this happened before 2013.
-4. **A change of source explains part of the story.** More than a third of the fall in the ratio of Germany to Cameroon since 1961 comes from the single step between 1999 and 2000, when the data source changes.
+4. **The decline seen in Germany and Belgium is not the rule worldwide.** Among the 168 countries whose source stays the same since 2000, the average level rises in 109 and falls in 59 between 2000-2004 and 2018-2022. For 76 of them, the change is small: less than 0.25 litre.
+5. **A change of source explains part of the story.** More than a third of the fall in the ratio of Germany to Cameroon since 1961 comes from the single step between 1999 and 2000, when the data source changes.
 
 The WHO has since revised its values from 2000 onwards. The conclusions about that period hold with the revised values too.
+
+![World map of the change in recorded beer consumption per adult since 2000](docs/change_map.png)
+
+The application shows this map and the level of every year since 1961. Countries recorded as zero, without data, or whose source changes after 2000 are shown apart.
 
 ## What cannot be concluded
 
 - **Total consumption.** The indicator covers *recorded* alcohol. Most home-made drinks escape it, and their share differs between countries.
 - **The size of the change across 2000.** All countries studied change source that year. Trends are therefore fitted separately before and after.
 - **Causes.** Crises, prices or habits are hypotheses; nothing here tests them.
-- **Other countries.** The seven countries compared were chosen by hand and do not represent the world.
+- **World convergence.** The seven countries compared in detail were chosen by hand. The map describes the others, but does not test whether levels converge.
 
 ## Method
 
@@ -85,7 +90,7 @@ src/beer_per_adult/   download, cleaning, checks, analysis, figures, country out
 notebooks/            the three studies, with their results
 app/                  Streamlit application
 tests/                offline tests, on fictitious data
-docs/                 figure of this page
+docs/                 figures of this page
 data/                 created by the download, not included
 ```
 
@@ -105,6 +110,7 @@ data/                 created by the download, not included
 - En Allemagne et en Belgique, elle baisse depuis environ cinquante ans : -49 % et -58 % par rapport aux maximums des années 1970.
 - Au Cameroun, elle augmente jusqu'en 1985, puis baisse jusqu'à la fin des années 1990. Depuis 2000, aucun changement de tendance n'est établi.
 - Les niveaux se rapprochent depuis 2000, mais le Cameroun ne rattrape pas l'Europe : ce sont l'Allemagne et la Belgique qui baissent.
+- Dans le monde, la baisse n'est pas la règle : parmi les 168 pays dont la source ne change plus après 2000, le niveau moyen augmente dans 109 et baisse dans 59.
 - Plus d'un tiers de la réduction du rapport entre l'Allemagne et le Cameroun depuis 1961 vient d'un changement de source, entre 1999 et 2000.
 
 **Limites.** Les boissons artisanales échappent en grande partie à l'indicateur, et les causes restent des hypothèses.

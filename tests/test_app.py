@@ -10,10 +10,14 @@ from streamlit.testing.v1 import AppTest
 
 from beer_per_adult import app_support
 from beer_per_adult.app_support import (
-    APP_COUNTRIES,
+    MAX_COUNTRIES,
+    STUDIED_COUNTRIES,
     AppData,
     DataUnavailableError,
     build_chart,
+    chart_colors,
+    country_options,
+    line_parts,
     load_app_data,
     reading_notes,
     select,
@@ -21,10 +25,11 @@ from beer_per_adult.app_support import (
 )
 from beer_per_adult.clean import VALUE_COLUMN
 from beer_per_adult.download import CSV_NAME, DATASETS, METADATA_NAME, WHO_SOURCES_NAME
-from beer_per_adult.style import BEER_UNIT, UNIT
+from beer_per_adult.style import BEER_UNIT, COUNTRY_COLORS, UNIT
 
 APP = str(Path(__file__).parents[1] / "app" / "streamlit_app.py")
-CODES = [f"ZZ{letter}" for letter in "ABCDEFG"]
+OTHERS = ("Aland", "Bland")
+CODES = [f"ZZ{letter}" for letter in "ABCDEFGHI"]
 
 
 def fake_fetch(url: str) -> bytes:
@@ -32,7 +37,7 @@ def fake_fetch(url: str) -> bytes:
     values = {1985: 2.0, 1986: 4.0, 1999: 3.0, 2000: 1.0, 2001: 1.5}
     rows = [
         (country, code, year, value)
-        for country, code in zip(APP_COUNTRIES, CODES, strict=True)
+        for country, code in zip(STUDIED_COUNTRIES + OTHERS, CODES, strict=True)
         for year, value in values.items()
     ]
     csv = pd.DataFrame(rows, columns=["Entity", "Code", "Year", VALUE_COLUMN]).to_csv(index=False)
@@ -93,21 +98,56 @@ def test_rows_without_a_source_are_kept() -> None:
     assert summary["Source"].to_list() == ["Not documented"]
 
 
-def test_notes_depend_on_the_selection() -> None:
-    assert reading_notes(["Cameroon"], 2000, 2022, UNIT) == []
-    assert reading_notes(["Germany"], 1991, 1999, UNIT) == []
-    assert "West Germany" in reading_notes(["Germany"], 1990, 1999, UNIT)[0]
-    assert "change source" in reading_notes(["Cameroon"], 1999, 2000, UNIT)[0]
-    assert "1963" in reading_notes(["Belgium"], 1961, 1999, UNIT)[0]
-    assert "before 1993" in reading_notes(["Czechia"], 1992, 1999, UNIT)[0]
-    assert "4% alcohol" in reading_notes(["Czechia"], 2000, 2022, BEER_UNIT)[0]
-    assert reading_notes(["Czechia"], 2000, 2022, UNIT) == []
+def notes(data: AppData, country: str, first: int, last: int, unit: str = UNIT) -> str:
+    return "\n".join(reading_notes(select(data.table, [country], first, last), first, last, unit))
+
+
+def test_notes_depend_on_the_selection(data: AppData) -> None:
+    assert notes(data, "Cameroon", 2000, 2000) == ""
+    assert "Change of source between 1999 and 2000: Cameroon" in notes(data, "Cameroon", 1999, 2001)
+    assert "series starts in 1985" in notes(data, "Cameroon", 1961, 1999)
+    assert "unusual change" in notes(data, "Cameroon", 1985, 1999)
+    assert "West Germany" in notes(data, "Germany", 1985, 1999)
+    assert "West Germany" not in notes(data, "Germany", 1999, 2001)
+    assert "shown from 1991" in notes(data, "Czechia", 1985, 1999)
+    assert "4% alcohol" in notes(data, "Czechia", 2000, 2001, BEER_UNIT)
+
+
+def test_notes_report_zeros_and_undocumented_sources(data: AppData) -> None:
+    rows = select(data.table, ["Aland"], 2000, 2001).assign(
+        litres_pure_alcohol=0.0, source="Not documented"
+    )
+    note = reading_notes(rows, 2000, 2001, UNIT)[0]
+    assert "recorded as zero (2000-2001)" in note
+    assert "not documented (2000-2001)" in note
+    assert source_summary(rows, "litres_pure_alcohol")["Change"].to_list() == ["-"]
+
+
+def test_studied_countries_come_first_and_keep_their_colour(data: AppData) -> None:
+    assert country_options(data.table) == [*STUDIED_COUNTRIES, *OTHERS]
+    colors = chart_colors(["Aland", "Cameroon", "Bland"])
+    assert colors["Cameroon"] == COUNTRY_COLORS["Cameroon"]
+    assert len(set(colors.values())) == 3
+    assert len(set(chart_colors([f"Land {i}" for i in range(MAX_COUNTRIES)]).values())) == 8
+
+
+def test_lines_continue_only_within_a_documented_source() -> None:
+    def parts(*sources: str) -> int:
+        rows = pd.DataFrame(
+            {"country": "Aland", "year": range(1998, 1998 + len(sources)), "source": sources}
+        )
+        return line_parts(rows).nunique()
+
+    assert parts("Same", "Same", "Same", "Same") == 1
+    assert parts("Old", "Old", "New", "New") == 2
+    assert parts("Old", "Old", "New", "Newer") == 3
+    assert parts(*["Not documented"] * 4) == 2
 
 
 def test_chart_interrupts_lines_and_starts_at_zero(data: AppData) -> None:
     chart = build_chart(select(data.table, ["Cameroon"], 1985, 2001), UNIT).to_dict()
     line = next(layer for layer in chart["layer"] if layer["mark"]["type"] == "line")
-    assert line["encoding"]["detail"]["field"] == "period"
+    assert line["encoding"]["detail"]["field"] == "part"
     assert line["encoding"]["y"]["scale"]["zero"] is True
     assert any(layer["mark"]["type"] == "rule" for layer in chart["layer"])
     # A layer without this scale would stretch the axis back to year 0.
@@ -120,7 +160,7 @@ def test_chart_interrupts_lines_and_starts_at_zero(data: AppData) -> None:
 def test_app_starts_with_the_main_countries(app: AppTest) -> None:
     assert not app.exception
     assert app.multiselect[0].value == ["Cameroon", "Germany", "Belgium"]
-    assert "Namibia" not in app.multiselect[0].options
+    assert app.multiselect[0].options[-1] == "Bland"
     assert app.table[0].value.index.unique().to_list() == ["Belgium", "Cameroon", "Germany"]
     assert "updated since the analysis" in app.info[0].value
 
@@ -149,3 +189,13 @@ def test_app_reports_an_unavailable_source(monkeypatch: pytest.MonkeyPatch) -> N
     assert not app.exception
     assert "cannot be reached" in app.error[0].value
     assert not app.table
+
+
+def test_map_tab_changes_year_and_view(app: AppTest) -> None:
+    assert app.slider[1].value == 2001
+    app.slider[1].set_value(1999).run()
+    assert not app.exception
+    assert any("9 countries have a value in 1999" in w.value for w in app.warning)
+    app.radio[1].set_value("Change since 2000").run()
+    assert not app.exception
+    assert "not computed" in app.info[-1].value
