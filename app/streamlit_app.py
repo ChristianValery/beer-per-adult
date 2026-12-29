@@ -17,7 +17,12 @@ ONE_DAY = 24 * 60 * 60
 LEVEL_VIEW, CHANGE_VIEW = "Level in one year", "Change since 2000"
 
 ABOUT = f"""
+This application shows recorded beer consumption per adult in 187 countries since 1961. The
+study behind it looks closely at Cameroon, Germany and Belgium, then at the world since 2000.
+
 ### What the data show
+
+**Cameroon, Germany and Belgium**
 
 1. **Since 2000, Germany and Belgium get closer to Cameroon** because their consumption
    declines, not because Cameroon catches up. This may have stopped after 2013.
@@ -25,8 +30,25 @@ ABOUT = f"""
    rose until 1985, then fell until the end of the 1990s. No change of trend is established since.
 3. **The change of source of 2000 explains more than a third** of the fall in the ratio of
    Germany to Cameroon since 1961.
-4. **No worldwide convergence is established since 2000.** Among the 165 countries that can be
-   compared, more rise than fall, but a trend is statistically established in only nine.
+
+**The world since 2000**, for the 165 countries that can be compared
+
+4. **More countries rise than fall:** 109 against 56. But a trend is statistically established
+   in only nine: it rises in Cambodia, Chile, Laos and Vietnam, and falls in Australia, Belgium,
+   Canada, Germany and Kiribati.
+5. **No worldwide convergence is established.** A moderate one remains possible.
+
+The WHO has since revised its values. With them, the list of established trends changes: the
+decline of Belgium since 2000, for example, is no longer established.
+
+### How to read the application
+
+- **Explore** compares up to eight countries. From 2000 on, lines break where the source changes: a
+  step at that date may come from the method, not from behaviour.
+- **Map** shows the level in one year, or the change between the means of 2000-2004 and
+  2018-2022. The change is not computed for countries whose source changes after 2000.
+- **Recorded as zero** is not the same as **no data**. A zero may also hide missing data: it is
+  shown apart, never corrected.
 
 ### What is measured
 
@@ -37,14 +59,15 @@ Cameroon, Gabon and Nigeria before 2000), whose figures may include some of them
 *Litres of beer, 5% equivalent* are litres of pure alcohol divided by 0.05. They are a
 standardised unit, not the volume actually drunk: real beers are weaker or stronger.
 
-No value is corrected or interpolated.
+No value is corrected or interpolated, and no cause is tested.
 
-### Source
+### Sources
 
-World Health Organization, Global Health Observatory (2026), with minor processing by
-[Our World in Data]({DATA_PAGE}). The WHO does not endorse this application.
-
-Methods, tests and notebooks: [source code]({REPOSITORY}).
+- **Data:** World Health Organization, Global Health Observatory (2026), with minor processing
+  by [Our World in Data]({DATA_PAGE}). The WHO does not endorse this application.
+- **Country outlines:** [Natural Earth](https://www.naturalearthdata.com/), simplified. They
+  express no position on disputed borders.
+- **Methods, tests and notebooks:** [source code]({REPOSITORY}).
 """
 
 
