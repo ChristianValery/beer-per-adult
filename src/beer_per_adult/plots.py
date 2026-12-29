@@ -27,7 +27,15 @@ from beer_per_adult.analysis import (
 from beer_per_adult.clean import MAIN_COUNTRIES, clean, load_raw, load_sources
 from beer_per_adult.shapes import load_shapes
 from beer_per_adult.style import COUNTRY_COLORS, SECONDARY, SOURCE, UNIT
-from beer_per_adult.world_map import CHANGE_COLORS, SPECIAL_COLORS, add_values, change_map
+from beer_per_adult.world import FALL, RISE, UNCLEAR, YEARS_BETWEEN, period_means
+from beer_per_adult.world_map import (
+    CHANGE_COLORS,
+    EARLY,
+    LATE,
+    SPECIAL_COLORS,
+    add_values,
+    change_map,
+)
 
 DOCS = Path(__file__).resolve().parents[2] / "docs"
 
@@ -314,6 +322,114 @@ def plot_indices(indices: dict[str, pd.DataFrame]) -> Figure:
             draw_line(ax, table[country], COUNTRY_COLORS[country], country)
         ax.set_ylim(bottom=0)
     axes[0].set_ylabel("Index of litres of pure alcohol per adult", fontsize=9, color=SECONDARY)
+    add_source(fig)
+    return fig
+
+
+VERDICT_COLORS = {
+    RISE: CHANGE_COLORS["Up by more than 2"],
+    FALL: CHANGE_COLORS["Down by 1 to 2"],
+    UNCLEAR: SPECIAL_COLORS["Source changed after 2000"],
+}
+
+
+def plot_country_rates(trends: pd.DataFrame) -> Figure:
+    """Draw the yearly rate of every country, and name the established trends."""
+    ordered = trends.sort_values("yearly_rate").assign(rank=range(len(trends)))
+    fig, ax = plt.subplots(figsize=(10, 5.5), layout="constrained")
+    style_axes(ax)
+    ax.axhline(0, color=INK, linewidth=0.8)
+    for verdict, color in VERDICT_COLORS.items():
+        rows = ordered[ordered["verdict"] == verdict]
+        label = f"{verdict} ({len(rows)})"
+        if verdict != UNCLEAR:
+            label += ": " + ", ".join(rows.index)
+        ax.scatter(rows["rank"], rows["yearly_rate"], s=22, color=color, label=label, zorder=3)
+    ax.yaxis.set_major_formatter(PercentFormatter(1, decimals=0))
+    ax.set_xticks([])
+    ax.set_xlabel("Countries, from the fastest fall to the fastest rise", color=SECONDARY)
+    ax.set_title(
+        "Average yearly rate of recorded beer consumption per adult, 2000-2022",
+        loc="left",
+        fontsize=11,
+        color=INK,
+    )
+    ax.legend(frameon=False, loc="upper left", fontsize=9)
+    add_source(fig)
+    return fig
+
+
+def plot_world_dispersion(levels: pd.DataFrame) -> Figure:
+    """Draw the standard deviation between countries each year, relative and in litres."""
+    panels = {
+        "Relative: standard deviation of the logs": np.log(levels).std(axis=1),
+        "Absolute: standard deviation in litres of pure alcohol": levels.std(axis=1),
+    }
+    fig, axes = plt.subplots(1, 2, figsize=(12, 4.5), layout="constrained")
+    for ax, (title, values) in zip(axes, panels.items(), strict=True):
+        style_axes(ax)
+        for first, last in (EARLY, LATE):
+            ax.axvspan(first - 0.5, last + 0.5, color=GRID, alpha=0.6, linewidth=0)
+        ax.plot(values.index, values, color=INK, linewidth=2)
+        ax.set_ylim(0, values.max() * 1.15)
+        ax.set_title(title, loc="left", fontsize=10, color=INK)
+    fig.suptitle(
+        f"Dispersion between {levels.shape[1]} countries (the two periods compared are shaded)",
+        x=0.01,
+        ha="left",
+        fontsize=11,
+        color=INK,
+    )
+    add_source(fig)
+    return fig
+
+
+def plot_catch_up(levels: pd.DataFrame, slope: float) -> Figure:
+    """Draw the growth of each country against its initial level, with the fitted line."""
+    initial = period_means(levels, EARLY)
+    growth = np.log(period_means(levels, LATE) / initial) / YEARS_BETWEEN
+    fig, ax = plt.subplots(figsize=(10, 5.5), layout="constrained")
+    style_axes(ax)
+    ax.axhline(0, color=INK, linewidth=0.8)
+    ax.scatter(initial, growth, s=18, color=VERDICT_COLORS[UNCLEAR], zorder=2)
+    line = np.geomspace(initial.min(), initial.max(), 50)
+    center = np.log(initial).mean()
+    ax.plot(line, growth.mean() + slope * (np.log(line) - center), color=INK, linewidth=2)
+    for country in MAIN_COUNTRIES:
+        point = (initial[country], growth[country])
+        ax.scatter(*point, s=45, color=COUNTRY_COLORS[country], zorder=4)
+        side = 6 if country == "Germany" else -12
+        ax.annotate(country, point, xytext=(6, side), textcoords="offset points", fontsize=9)
+    ax.set_xscale("log")
+    ax.xaxis.set_major_formatter("{x:g}")
+    ax.yaxis.set_major_formatter(PercentFormatter(1, decimals=0))
+    ax.set_xlabel(f"Mean level in 2000-2004: {UNIT[0].lower()}{UNIT[1:]}, log scale")
+    ax.set_ylabel("Yearly growth until 2018-2022 (log difference)")
+    ax.set_title("Do countries starting low grow faster?", loc="left", fontsize=11, color=INK)
+    add_source(fig)
+    return fig
+
+
+def plot_robustness(summary: pd.DataFrame) -> Figure:
+    """Draw the change in dispersion and its interval for each version of the analysis."""
+    measures = list(summary.index.unique("dispersion"))
+    fig, axes = plt.subplots(1, 2, figsize=(12, 3.8), sharey=True, layout="constrained")
+    for ax, measure in zip(axes, measures, strict=True):
+        rows = summary.xs(measure, level="dispersion").iloc[::-1]
+        style_axes(ax)
+        ax.axvline(0, color=INK, linewidth=0.8)
+        ax.hlines(rows.index, rows["change_low"], rows["change_high"], color=INK, linewidth=2)
+        ax.scatter(rows["change"], rows.index, color=INK, s=40, zorder=3)
+        ax.margins(y=0.15)
+        ax.xaxis.set_major_formatter(PercentFormatter(1, decimals=0))
+        ax.set_title(f"Dispersion {measure}", loc="left", fontsize=10, color=INK)
+    fig.suptitle(
+        "Change in dispersion between 2000-2004 and 2018-2022, with 95% intervals",
+        x=0.01,
+        ha="left",
+        fontsize=11,
+        color=INK,
+    )
     add_source(fig)
     return fig
 

@@ -25,6 +25,8 @@ ABOUT = f"""
    rose until 1985, then fell until the end of the 1990s. No change of trend is established since.
 3. **The change of source of 2000 explains more than a third** of the fall in the ratio of
    Germany to Cameroon since 1961.
+4. **No worldwide convergence is established since 2000.** Among the 165 countries that can be
+   compared, more rise than fall, but a trend is statistically established in only nine.
 
 ### What is measured
 

@@ -89,6 +89,17 @@ def period_mean(rows: pd.DataFrame, period: tuple[int, int]) -> float | None:
     return float(values.mean()) if len(values) >= MIN_YEARS else None
 
 
+def new_source_years(rows: pd.DataFrame) -> pd.Series:
+    """Return the years after 2000 in which one country has a new source.
+
+    An undocumented year next to a documented one also counts: the source may differ.
+    """
+    ordered = rows.sort_values("year")
+    source = ordered["source"].fillna(UNKNOWN_SOURCE)
+    changed = (source != source.shift()) & (ordered["year"] > REFERENCE_YEAR)
+    return ordered.loc[changed, "year"]
+
+
 def change_row(rows: pd.DataFrame) -> dict[str, str]:
     """Return the class and the details of the change of one country since 2000."""
     early, late = period_mean(rows, EARLY), period_mean(rows, LATE)
@@ -103,9 +114,7 @@ def change_row(rows: pd.DataFrame) -> dict[str, str]:
         return row | {"Class": NO_DATA}
     if rows["litres_pure_alcohol"].max() == 0:
         return row | {"Class": ZERO, "Note": "Zeros may mean that data are absent."}
-    # An undocumented year next to a documented one also counts: the source may differ.
-    source = rows.sort_values("year")["source"].fillna(UNKNOWN_SOURCE)
-    new_source = later["year"][(source != source.shift()).loc[later.index]]
+    new_source = new_source_years(rows)
     if len(new_source):
         years = year_ranges(new_source)
         return row | {"Class": NEW_SOURCE, "Note": f"New source in {years}: no change computed."}
