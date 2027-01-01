@@ -6,7 +6,7 @@ Run from the repository root: streamlit run app/streamlit_app.py
 import pandas as pd
 import streamlit as st
 
-from beer_per_adult import app_support, world_map
+from beer_per_adult import app_support, rankings, world_map
 from beer_per_adult.clean import MAIN_COUNTRIES, REFERENCE_YEAR
 from beer_per_adult.shapes import load_shapes
 from beer_per_adult.style import SOURCE, UNIT
@@ -47,6 +47,8 @@ decline of Belgium since 2000, for example, is no longer established.
   step at that date may come from the method, not from behaviour.
 - **Map** shows the level in one year, or the change between the means of 2000-2004 and
   2018-2022. The change is not computed for countries whose source changes after 2000.
+- **Rankings** orders countries, continents or subregions. A region is described by its median
+  country, not by its average adult: a small country counts as much as a large one.
 - **Recorded as zero** is not the same as **no data**. A zero may also hide missing data: it is
   shown apart, never corrected.
 
@@ -151,6 +153,72 @@ def show_map(data: app_support.AppData) -> None:
         )
 
 
+@st.cache_data(ttl=ONE_DAY, show_spinner=False)
+def get_ranking_values(measure: str) -> pd.DataFrame:
+    regions = rankings.region_table(load_shapes())
+    return rankings.country_values(get_data().table, regions, measure)
+
+
+@st.fragment
+def show_rankings(data: app_support.AppData) -> None:
+    """Show a ranking of countries or of regions, and what is left out of it."""
+    left, middle, right = st.columns(3)
+    subject = left.radio("Rank", ["Countries", "Continents", "Subregions"], key="rank_subject")
+    measure = middle.radio("By", [rankings.LEVEL, rankings.CHANGE], key="rank_measure")
+    first = right.radio("Order", ["Highest first", "Lowest first"], key="rank_order")
+    descending = first == "Highest first"
+    values = get_ranking_values(measure)
+    if subject == "Countries":
+        continents, subregions = (
+            sorted(values[level].dropna().unique())
+            for level in (rankings.CONTINENT, rankings.SUBREGION)
+        )
+        zones = [rankings.WORLD, *continents, *subregions]
+        values = rankings.in_zone(values, st.selectbox("Zone", zones, key="rank_zone"))
+        ranking = rankings.rank_countries(values, descending)
+    else:
+        level = rankings.CONTINENT if subject == "Continents" else rankings.SUBREGION
+        ranking = rankings.rank_regions(values, level, descending)
+    if ranking.empty:
+        st.info("Nothing can be ranked with these data.")
+        return
+
+    period = "mean of 2018-2022"
+    if measure == rankings.CHANGE:
+        period += " minus mean of 2000-2004"
+    st.markdown(f"**{UNIT}: {period}**")
+    if subject == "Countries":
+        shown = min(len(ranking), app_support.TOP_COUNTRIES)
+        st.altair_chart(app_support.build_country_ranking(ranking, measure))
+        note = f"{shown} of {len(ranking)} ranked countries; the table has them all. "
+        note += "In colour: countries studied in the notebooks. "
+    else:
+        st.altair_chart(app_support.build_region_ranking(ranking, level, measure))
+        note = "Dot: median country. Line: from the lowest to the highest country. "
+    st.caption(f"{note}{SOURCE} Regions: United Nations, via Natural Earth.")
+
+    number = "%+.2f" if measure == rankings.CHANGE else "%.2f"
+    columns = ("Litres", "Median", "Lowest", "Highest")
+    formats = {name: st.column_config.NumberColumn(format=number) for name in columns}
+    st.dataframe(ranking, hide_index=True, column_config=formats)
+
+    notes = ["Neighbours in a ranking may be almost equal: compare the litres, not only the rank."]
+    if subject != "Countries":
+        notes.append(
+            "A region is described by its median country, whatever the population of each. This "
+            "is not the consumption of its average adult."
+        )
+        small = rankings.small_regions(values, level)
+        if small:
+            notes.append(
+                f"Fewer than {rankings.MIN_COUNTRIES} ranked countries, so not ranked: "
+                f"{', '.join(small)}."
+            )
+    for reason, countries in rankings.unranked(values).items():
+        notes.append(f"Countries left out, {reason.lower()}: {', '.join(countries)}.")
+    st.info("\n".join(f"- {text}" for text in notes))
+
+
 def main() -> None:
     st.set_page_config(page_title="Beer per adult", page_icon="🍺", layout="wide")
     st.html(HIDE_TOOLBAR)
@@ -168,11 +236,13 @@ def main() -> None:
             "The source has been updated since the analysis: figures here may differ slightly "
             "from those of the notebooks and of the About tab."
         )
-    explore, world, about = st.tabs(["Explore", "Map", "About"])
+    explore, world, ranks, about = st.tabs(["Explore", "Map", "Rankings", "About"])
     with explore:
         show_explorer(data)
     with world:
         show_map(data)
+    with ranks:
+        show_rankings(data)
     with about:
         st.markdown(ABOUT)
 

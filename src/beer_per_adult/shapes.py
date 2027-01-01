@@ -48,14 +48,19 @@ def simplify_ring(ring: Ring, clockwise: bool) -> Ring:
 
 
 def simplify_shape(feature: dict) -> dict:
-    """Keep the name, the code and the simplified outline of one Natural Earth feature."""
+    """Keep the name, the code, the regions and the simplified outline of one feature."""
     properties, geometry = feature["properties"], feature["geometry"]
     single = geometry["type"] == "Polygon"
     polygons = [geometry["coordinates"]] if single else geometry["coordinates"]
     code = properties["ISO_A3_EH"]
     return {
         "type": "Feature",
-        "properties": {"iso3": None if code == NO_CODE else code, "name": properties["NAME_EN"]},
+        "properties": {
+            "iso3": None if code == NO_CODE else code,
+            "name": properties["NAME_EN"],
+            "continent": properties["REGION_UN"],
+            "subregion": properties["SUBREGION"],
+        },
         "geometry": {
             "type": "MultiPolygon",
             "coordinates": [

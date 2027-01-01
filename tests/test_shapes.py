@@ -12,7 +12,13 @@ SQUARE = [[0.0, 0.0], [0.0, 1.04], [1.04, 1.04], [1.04, 0.0], [0.0, 0.0]]
 def feature(code: str, internal: str, ring: list[list[float]]) -> dict:
     """Return one fictitious Natural Earth feature."""
     return {
-        "properties": {"ISO_A3_EH": code, "ADM0_A3": internal, "NAME_EN": internal.title()},
+        "properties": {
+            "ISO_A3_EH": code,
+            "ADM0_A3": internal,
+            "NAME_EN": internal.title(),
+            "REGION_UN": "Land",
+            "SUBREGION": "North Land",
+        },
         "geometry": {"type": "Polygon", "coordinates": [ring]},
     }
 
@@ -38,7 +44,11 @@ def test_ring_without_area_is_rejected() -> None:
 def test_missing_code_is_kept_as_missing() -> None:
     source = {"features": [feature("AAA", "AAA", SQUARE), feature("-99", "BBB", SQUARE)]}
     properties = [shape["properties"] for shape in build_shapes(source)["features"]]
-    assert properties == [{"iso3": "AAA", "name": "Aaa"}, {"iso3": None, "name": "Bbb"}]
+    regions = {"continent": "Land", "subregion": "North Land"}
+    assert properties == [
+        {"iso3": "AAA", "name": "Aaa"} | regions,
+        {"iso3": None, "name": "Bbb"} | regions,
+    ]
 
 
 def test_omitted_territories_are_left_out() -> None:

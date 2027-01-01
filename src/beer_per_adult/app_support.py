@@ -27,6 +27,7 @@ from beer_per_adult.download import (
     fetch,
     source_updates,
 )
+from beer_per_adult.rankings import CHANGE
 from beer_per_adult.style import BEER_UNIT, COUNTRY_COLORS, EXTRA_COLOR, SECONDARY, UNIT
 from beer_per_adult.world_map import (
     NO_DATA,
@@ -42,6 +43,10 @@ STUDIED_COUNTRIES = MAIN_COUNTRIES + COMPARISON_COUNTRIES
 MAX_COUNTRIES = 8
 # The Czech series is only consistent from this year; its source is documented from 1993.
 CZECH_START = 1991
+
+# Rows shown in the chart of a ranking; the table has them all.
+TOP_COUNTRIES = 15
+BAR_HEIGHT = 26
 
 # Label shown to the reader -> column.
 UNITS = {UNIT: "litres_pure_alcohol", BEER_UNIT: "litres_beer_equiv"}
@@ -287,3 +292,69 @@ def build_map(shapes: dict, rows: pd.DataFrame, classes: dict[str, str]) -> dict
         .configure_view(strokeWidth=0)
     )
     return chart.to_dict() | {"data": {"values": add_values(shapes, rows)}}
+
+
+def ranking_axis(column: str, measure: str) -> alt.X:
+    """Return the horizontal axis of a ranking, which always includes zero."""
+    label = "+.1f" if measure == CHANGE else ".1f"
+    return alt.X(f"{column}:Q", title=None, scale=alt.Scale(zero=True), axis=alt.Axis(format=label))
+
+
+def finish_ranking(layers: list[alt.Chart], rows: int, measure: str) -> alt.LayerChart:
+    """Add the zero line of a change, and a height that suits the number of rows."""
+    if measure == CHANGE:
+        zero = alt.Chart(pd.DataFrame({"zero": [0]})).mark_rule(color=SECONDARY)
+        layers = [*layers, zero.encode(x="zero:Q")]
+    return (
+        alt.layer(*layers)
+        .properties(height=BAR_HEIGHT * rows + 40, usermeta={"embedOptions": {"actions": False}})
+        .configure_view(strokeWidth=0)
+    )
+
+
+def build_country_ranking(ranking: pd.DataFrame, measure: str) -> alt.LayerChart:
+    """Draw the first countries of a ranking; those of the notebooks keep their colour."""
+    data = ranking.head(TOP_COUNTRIES)
+    colors = {name: COUNTRY_COLORS.get(name, SECONDARY) for name in data["Country"]}
+    sign = "+.2f" if measure == CHANGE else ".2f"
+    bars = (
+        alt.Chart(data)
+        .mark_bar(size=16)
+        .encode(
+            x=ranking_axis("Litres", measure),
+            y=alt.Y("Country:N", title=None, sort=list(data["Country"])),
+            color=alt.Color(
+                "Country:N",
+                scale=alt.Scale(domain=list(colors), range=list(colors.values())),
+                legend=None,
+            ),
+            tooltip=[
+                alt.Tooltip("Rank:Q"),
+                alt.Tooltip("Country:N"),
+                alt.Tooltip("Subregion:N"),
+                alt.Tooltip("Litres:Q", format=sign),
+                alt.Tooltip("Note:N"),
+            ],
+        )
+    )
+    return finish_ranking([bars], len(data), measure)
+
+
+def build_region_ranking(ranking: pd.DataFrame, level: str, measure: str) -> alt.LayerChart:
+    """Draw the median country of each region, and the range of its countries."""
+    sign = "+.2f" if measure == CHANGE else ".2f"
+    details = ["Rank", level, "Lowest country", "Highest country", "Countries ranked", "Not ranked"]
+    tooltip = [alt.Tooltip(name, type="nominal") for name in details]
+    tooltip[2:2] = [
+        alt.Tooltip(f"{name}:Q", format=sign) for name in ("Median", "Lowest", "Highest")
+    ]
+    base = alt.Chart(ranking).encode(
+        y=alt.Y(f"{level}:N", title=None, sort=list(ranking[level])), tooltip=tooltip
+    )
+    ranges = base.mark_rule(strokeWidth=3, color="#c4c4c4").encode(
+        x=ranking_axis("Lowest", measure), x2="Highest:Q"
+    )
+    medians = base.mark_circle(size=130, opacity=1, color=EXTRA_COLOR).encode(
+        x=ranking_axis("Median", measure)
+    )
+    return finish_ranking([ranges, medians], len(ranking), measure)

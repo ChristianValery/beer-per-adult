@@ -23,6 +23,8 @@ The WHO has since revised its values from 2000 onwards. The conclusions about th
 
 The application shows this map and the level of every year since 1961. Countries recorded as zero, without data, or whose source changes after 2000 are shown apart.
 
+It also ranks countries, continents and subregions, by level (mean of 2018-2022) or by change since 2000. A region is described by its median country, which is not the consumption of its average adult: that would require the population of each country.
+
 ## What cannot be concluded
 
 - **Total consumption.** The indicator covers *recorded* alcohol. Most home-made drinks escape it, and their share differs between countries.
@@ -88,7 +90,7 @@ python -m streamlit run app/streamlit_app.py
 ## Structure
 
 ```
-src/beer_per_adult/   download, cleaning, checks, analysis, figures, country outlines
+src/beer_per_adult/   download, cleaning, checks, analysis, rankings, figures, country outlines
 notebooks/            the four studies, with their results
 app/                  Streamlit application
 tests/                offline tests, on fictitious data

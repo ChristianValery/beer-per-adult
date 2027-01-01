@@ -1,6 +1,7 @@
 """Tests of the application, offline and with fictitious data."""
 
 import json
+from functools import partial
 from pathlib import Path
 
 import pandas as pd
@@ -15,6 +16,8 @@ from beer_per_adult.app_support import (
     AppData,
     DataUnavailableError,
     build_chart,
+    build_country_ranking,
+    build_region_ranking,
     chart_colors,
     country_options,
     line_parts,
@@ -25,24 +28,27 @@ from beer_per_adult.app_support import (
 )
 from beer_per_adult.clean import VALUE_COLUMN
 from beer_per_adult.download import CSV_NAME, DATASETS, METADATA_NAME, WHO_SOURCES_NAME
+from beer_per_adult.rankings import CHANGE, LEVEL
 from beer_per_adult.style import BEER_UNIT, COUNTRY_COLORS, UNIT
 
 APP = str(Path(__file__).parents[1] / "app" / "streamlit_app.py")
 OTHERS = ("Aland", "Bland")
 CODES = [f"ZZ{letter}" for letter in "ABCDEFGHI"]
+VALUES = {1985: 2.0, 1986: 4.0, 1999: 3.0, 2000: 1.0, 2001: 1.5}
+# Codes of the studied countries, then of Austria and Spain: rankings need real regions.
+REAL_CODES = ["CMR", "DEU", "BEL", "CZE", "FRA", "NGA", "GAB", "AUT", "ESP"]
 
 
-def fake_fetch(url: str) -> bytes:
-    """Return fictitious files: every country goes from 2 to 4 litres, then to 1 in 2000."""
-    values = {1985: 2.0, 1986: 4.0, 1999: 3.0, 2000: 1.0, 2001: 1.5}
+def fake_fetch(url: str, codes: list[str] = CODES, values: dict[int, float] = VALUES) -> bytes:
+    """Return fictitious files: by default, from 2 to 4 litres, then to 1 in 2000."""
     rows = [
         (country, code, year, value)
-        for country, code in zip(STUDIED_COUNTRIES + OTHERS, CODES, strict=True)
+        for country, code in zip(STUDIED_COUNTRIES + OTHERS, codes, strict=True)
         for year, value in values.items()
     ]
     csv = pd.DataFrame(rows, columns=["Entity", "Code", "Year", VALUE_COLUMN]).to_csv(index=False)
     title = "Old 1961-1999; New** 2000-2024"
-    sources = {"value": [{"Code": f"DATASOURCE_GISAH{code}", "Title": title} for code in CODES]}
+    sources = {"value": [{"Code": f"DATASOURCE_GISAH{code}", "Title": title} for code in codes]}
     return {
         DATASETS["owid"][CSV_NAME]: csv.encode(),
         DATASETS["owid"][METADATA_NAME]: b'{"columns": {"beer": {"lastUpdated": "2026-05-22"}}}',
@@ -176,7 +182,7 @@ def test_app_changes_unit_and_countries(app: AppTest) -> None:
 def test_app_handles_an_empty_selection(app: AppTest) -> None:
     app.multiselect[0].set_value([]).run()
     assert not app.exception
-    assert "No data" in app.info[-1].value
+    assert any("No data" in message.value for message in app.info)
 
 
 def test_app_reports_an_unavailable_source(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -198,4 +204,61 @@ def test_map_tab_changes_year_and_view(app: AppTest) -> None:
     assert any("9 countries have a value in 1999" in w.value for w in app.warning)
     app.radio[1].set_value("Change since 2000").run()
     assert not app.exception
-    assert "not computed" in app.info[-1].value
+    assert any("not computed" in message.value for message in app.info)
+
+
+def test_rankings_tab_without_recent_data(app: AppTest) -> None:
+    assert any("Nothing can be ranked" in message.value for message in app.info)
+
+
+def test_rankings_tab_changes_subject_and_zone(monkeypatch: pytest.MonkeyPatch) -> None:
+    values = {year: 1.0 + (year - 2000) / 10 for year in range(2000, 2023)}
+    recent = load_app_data(partial(fake_fetch, codes=REAL_CODES, values=values))
+    st.cache_data.clear()
+    monkeypatch.setattr(app_support, "load_app_data", lambda: recent)
+    app = AppTest.from_file(APP, default_timeout=30).run()
+    assert not app.exception
+    assert len(app.dataframe[0].value) == 9
+    app.selectbox(key="rank_zone").set_value("Middle Africa").run()
+    assert app.dataframe[0].value["Country"].to_list() == ["Cameroon", "Gabon"]
+    app.radio(key="rank_subject").set_value("Subregions")
+    app.radio(key="rank_measure").set_value(CHANGE).run()
+    assert not app.exception
+    assert app.dataframe[0].value["Subregion"].to_list() == ["Western Europe"]
+    assert app.dataframe[0].value["Median"].to_list() == pytest.approx([1.8])
+    assert any("Middle Africa" in message.value for message in app.info)
+
+
+def test_country_ranking_starts_at_zero_and_keeps_colours() -> None:
+    names = [f"Land {i:02}" for i in range(20)] + ["Cameroon"]
+    ranking = pd.DataFrame(
+        {"Rank": 1, "Country": names[::-1], "Subregion": "North", "Litres": 2.0, "Note": "-"}
+    )
+    bars = build_country_ranking(ranking, LEVEL).to_dict()["layer"][0]["encoding"]
+    assert bars["x"]["scale"]["zero"] is True
+    assert len(bars["y"]["sort"]) == app_support.TOP_COUNTRIES
+    colors = dict(zip(*bars["color"]["scale"].values(), strict=True))
+    assert colors["Cameroon"] == COUNTRY_COLORS["Cameroon"]
+    assert len(set(colors.values())) == 2
+
+
+def test_region_ranking_shows_the_range_and_the_median() -> None:
+    ranking = pd.DataFrame(
+        {
+            "Rank": [1],
+            "Continent": ["Land"],
+            "Median": [0.5],
+            "Lowest": [-1.0],
+            "Lowest country": ["Aland"],
+            "Highest": [2.0],
+            "Highest country": ["Bland"],
+            "Countries ranked": [3],
+            "Not ranked": [0],
+        }
+    )
+    layers = build_region_ranking(ranking, "Continent", CHANGE).to_dict()["layer"]
+    assert layers[0]["encoding"]["x2"]["field"] == "Highest"
+    assert layers[1]["encoding"]["x"]["field"] == "Median"
+    # The line of no change is only drawn for changes.
+    assert len(layers) == 3
+    assert len(build_region_ranking(ranking, "Continent", LEVEL).to_dict()["layer"]) == 2
